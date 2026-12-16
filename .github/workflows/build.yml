@@ -49,10 +49,11 @@ jobs:
           path: |
             FloorPhotoSorter-portable-folder.zip
             dist/FloorPhotoSorter-single.exe
-      - name: Publish release (tag builds)
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Floor Photo Sorter v1.0.${{ github.run_number }}
           files: |
             FloorPhotoSorter-portable-folder.zip
             dist/FloorPhotoSorter-single.exe
