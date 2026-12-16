@@ -1,0 +1,7 @@
+rapidocr-onnxruntime==1.2.3
+onnxruntime==1.29.0
+opencv-python==5.0.0.93
+numpy==2.5.3
+pillow
+py7zz
+pyinstaller

@@ -1,0 +1,5 @@
+work/
+browser_profile/
+__pycache__/
+log.txt
+selftest.*

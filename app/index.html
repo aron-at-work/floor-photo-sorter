@@ -1,0 +1,119 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Floor Photo Sorter</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2430;--mut:#667085;--line:#dfe3ea;--acc:#1f5fbf;--ok:#1a7f45;--warn:#b26a00;--bad:#b42318}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 Segoe UI,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#14213d;color:#fff;padding:14px 24px;font-size:18px;font-weight:600}
+main{max-width:1180px;margin:0 auto;padding:18px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:15px}h2 span{display:inline-block;background:var(--acc);color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;line-height:22px;margin-right:8px;font-size:12px}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:7px 14px;font:inherit;cursor:pointer}button.sec{background:#e8ecf3;color:var(--ink)}button:disabled{opacity:.5}
+input,select,textarea{font:inherit;padding:5px 7px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink)}
+input[type=number]{width:70px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0}.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0}legend{font-weight:600;padding:0 6px;color:var(--mut)}
+label{display:inline-flex;gap:6px;align-items:center}.mut{color:var(--mut);font-size:12.5px}
+#src{width:100%;min-height:64px;font-family:Consolas,monospace;font-size:12.5px}
+table{border-collapse:collapse;width:100%}td,th{padding:4px 5px;text-align:left;vertical-align:middle}th{font-size:12px;color:var(--mut)}
+#rules input{width:100%;font-family:Consolas,monospace;font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:10px}
+.card{border:2px solid var(--line);border-radius:8px;overflow:hidden;background:#fafbfc}.card.ok{border-color:#bfe3cc}.card.low{border-color:#f0c36d}.card.none{border-color:#f1a9a0}.card.sel{outline:3px solid var(--acc)}
+.card img{width:100%;height:96px;object-fit:cover;object-position:right top;display:block;background:#222;cursor:zoom-in}.card .b{padding:6px 8px}.card .n{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card input{width:84px;font-weight:600;text-transform:uppercase}.bar{height:8px;background:#e5e8ee;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
+.pill{padding:2px 8px;border-radius:10px;font-size:12px}.pill.ok{background:#dff3e6;color:var(--ok)}.pill.low{background:#fdf0d5;color:var(--warn)}.pill.none{background:#fde1de;color:var(--bad)}
+#modal{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:9}#modal img{max-width:94vw;max-height:94vh}
+#log{font:12px Consolas,monospace;color:var(--mut);max-height:90px;overflow:auto;white-space:pre-wrap}
+</style></head><body>
+<header>Floor Photo Sorter <span style="font-weight:400;font-size:13px;opacity:.8">&nbsp;– sort site photos into level folders from the watermark</span></header>
+<main>
+<section><h2><span>1</span>Choose photos</h2>
+<div class="row"><button onclick="pick('files')">Add archives / photos…</button><button class="sec" onclick="pick('folder')">Add folder…</button><button class="sec" onclick="$('src').value=''">Clear</button>
+<span class="mut">ZIP, RAR, 7z, or loose photos. One path per line (you can also paste paths).</span></div>
+<textarea id="src" placeholder="C:\Users\you\Downloads\photos.rar"></textarea></section>
+
+<section><h2><span>2</span>Label detection settings</h2>
+<div class="row"><label>Preset <select id="presetSel" onchange="loadPreset()"></select></label><button class="sec" onclick="savePreset()">Save as preset…</button><button class="sec" onclick="resetDef()">Reset to defaults</button></div>
+<div class="grid2">
+<fieldset><legend>Where is the label?</legend>
+<div class="row mut">Area of the photo, in % from the top-left corner</div>
+<div class="row">Left <input type=number id=c0 min=0 max=100> Top <input type=number id=c1 min=0 max=100> Right <input type=number id=c2 min=0 max=100> Bottom <input type=number id=c3 min=0 max=100></div>
+<div class="row"><label><input type=checkbox id=use_fallback>If nothing found, try a bigger area:</label></div>
+<div class="row">Left <input type=number id=f0> Top <input type=number id=f1> Right <input type=number id=f2> Bottom <input type=number id=f3></div>
+<div class="row"><label>Zoom before reading <input type=number step=.5 min=1 max=4 id=upscale></label></div></fieldset>
+<fieldset><legend>What does the label look like?</legend>
+<div class="row mut">Regex, case-insensitive. Use group <b>p</b> for the letter and <b>n</b> for the number, or a fixed label.</div>
+<table id=rules></table><div class="row"><button class="sec" onclick="addRule()">+ Add rule</button></div>
+<div class="row"><label>Accept levels from <input type=number id=min_level> to <input type=number id=max_level></label></div>
+<div class="row"><label>Flag as "check" below confidence <input type=number step=.05 min=0 max=1 id=min_conf></label></div></fieldset>
+<fieldset><legend>Folder names</legend>
+<div class="row"><label>Parent folder <input id=parent_folder style="width:230px"></label></div>
+<div class="row"><label>Level folder <input id=folder_template style="width:150px"></label><span class="mut">{label}=L04 &nbsp;{num}=04 &nbsp;{prefix}=L &nbsp;e.g. Level {num}</span></div>
+<div class="row"><label>Not-found folder <input id=unidentified_folder style="width:200px"></label></div></fieldset>
+<fieldset><legend>Test a photo</legend><div class="mut">After scanning, click "Test" under any photo to re-read it with the current settings and see the raw text the reader saw.</div><div id=testout class="mut" style="margin-top:6px"></div></fieldset>
+</div>
+<div class="row" style="margin-top:12px"><button id=scanBtn onclick="scan()">Scan photos</button><div style="flex:1"><div class=bar><i id=pb></i></div><div id=ps class=mut></div></div></div></section>
+
+<section id=resSec style="display:none"><h2><span>3</span>Review levels</h2>
+<div class="row"><span id=summary></span><label><input type=checkbox id=onlyCheck onchange="render()"> show only photos to check</label>
+<button class="sec" onclick="selAll(true)">Select shown</button><button class="sec" onclick="selAll(false)">Clear selection</button>
+<input id=bulk placeholder="L05" style="width:70px;text-transform:uppercase"><button class="sec" onclick="bulkSet()">Set level on selected</button></div>
+<div class="cards" id=cards></div></section>
+
+<section id=expSec style="display:none"><h2><span>4</span>Resize &amp; export</h2>
+<div class="grid2"><fieldset><legend>Resize photos</legend>
+<div class="row"><label><input type=radio name=rm value=off> Keep original size</label><label><input type=radio name=rm value=stretch> Resize to exact size (ignore ratio)</label><label><input type=radio name=rm value=fit> Fit inside size (keep ratio)</label></div>
+<div class="row">Width <input type=number id=resize_w> px &nbsp; Height <input type=number id=resize_h> px</div>
+<div class="row"><label><input type=checkbox id=swap_portrait> Swap width/height for portrait photos</label></div>
+<div class="row"><label>JPEG quality <input type=number id=jpeg_quality min=40 max=100></label></div></fieldset>
+<fieldset><legend>Output</legend>
+<div class="row"><input id=outdir style="flex:1" placeholder="Output folder"><button class="sec" onclick="pickOut()">Browse…</button></div>
+<div class="row"><label><input type=checkbox id=make_zip> Also make ZIP file(s)</label><label>split at <input type=number id=zip_split_mb> MB</label></div></fieldset></div>
+<div class="row" style="margin-top:12px"><button onclick="doExport()">Create folders</button><span id=expmsg></span></div></section>
+<div id=log></div></main>
+<div id=modal onclick="this.style.display='none'"><img id=mimg></div>
+<script>
+const T='__TOKEN__',$=id=>document.getElementById(id);let D={},R=[],sel=new Set(),poll=null;
+const api=(p,b)=>fetch(p+(p.includes('?')?'&':'?')+'t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{}).then(r=>r.json());
+const NUM=['upscale','min_level','max_level','min_conf','resize_w','resize_h','jpeg_quality','zip_split_mb'],TXT=['parent_folder','folder_template','unidentified_folder'],CHK=['use_fallback','swap_portrait','make_zip'];
+let rules=[];
+function fill(s){['c','f'].forEach((p,k)=>{(k?s.fallback_crop:s.crop).forEach((v,i)=>$(p+i).value=v)});NUM.concat(TXT).forEach(k=>$(k).value=s[k]);CHK.forEach(k=>$(k).checked=s[k]);
+ document.querySelectorAll('[name=rm]').forEach(r=>r.checked=r.value==s.resize_mode);rules=JSON.parse(JSON.stringify(s.rules));drawRules()}
+function read(){const s={crop:[0,1,2,3].map(i=>+$('c'+i).value),fallback_crop:[0,1,2,3].map(i=>+$('f'+i).value),rules:rules};
+ NUM.forEach(k=>s[k]=+$(k).value);TXT.forEach(k=>s[k]=$(k).value);CHK.forEach(k=>s[k]=$(k).checked);s.resize_mode=document.querySelector('[name=rm]:checked').value;return s}
+function drawRules(){$('rules').innerHTML='<tr><th>Name</th><th>Regex</th><th>Letter if none</th><th>Fixed label</th><th></th></tr>'+rules.map((r,i)=>`<tr><td><input value="${esc(r.name)}" oninput="rules[${i}].name=this.value" style="width:110px"></td><td><input value="${esc(r.regex)}" oninput="rules[${i}].regex=this.value"></td><td><input value="${esc(r.prefix)}" oninput="rules[${i}].prefix=this.value" style="width:40px"></td><td><input value="${esc(r.label)}" oninput="rules[${i}].label=this.value" style="width:50px"></td><td><button class=sec onclick="rules.splice(${i},1);drawRules()">✕</button></td></tr>`).join('')}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+function addRule(){rules.push({name:'new rule',regex:'',prefix:'',label:''});drawRules()}
+async function init(){D=await api('/api/defaults');fill(D);const l=await api('/api/presets');$('presetSel').innerHTML='<option value="">— presets —</option>'+l.map(x=>`<option>${esc(x)}</option>`).join('')}
+async function loadPreset(){const n=$('presetSel').value;if(n)fill(Object.assign({},D,await api('/api/preset?name='+encodeURIComponent(n))))}
+async function savePreset(){const n=prompt('Preset name (e.g. Batch 2 style)');if(n){await api('/api/preset',{name:n,settings:read()});init()}}
+function resetDef(){fill(D)}
+async function pick(k){try{const r=await api('/api/pick',{kind:k});if(r.error)return alert(r.error);if(r.length)$('src').value=($('src').value.trim()?$('src').value.trim()+'\n':'')+r.join('\n')}catch(e){alert(e)}}
+async function pickOut(){const r=await api('/api/pick',{kind:'folder'});if(r.length)$('outdir').value=r[0]}
+async function scan(){const src=$('src').value.split('\n').map(x=>x.trim().replace(/^"|"$/g,'')).filter(Boolean);if(!src.length)return alert('Add at least one archive, photo or folder.');
+ const r=await api('/api/scan',{sources:src,settings:read()});if(r.error)return alert(r.error);$('scanBtn').disabled=true;sel.clear();start()}
+function start(){clearInterval(poll);poll=setInterval(tick,700)}
+async function tick(){const j=await api('/api/job');$('log').textContent=j.log.join('\n');const pc=j.n?100*j.i/j.n:0;$('pb').style.width=pc+'%';
+ $('ps').textContent={extracting:'Extracting archives…',reading:`Reading labels ${j.i}/${j.n}`,done:'Done',exporting:`Exporting ${j.i}/${j.n}`,exported:'Exported',error:'Error: '+j.error,idle:''}[j.phase]||'';
+ if(j.phase=='reading'||j.phase=='done'){R=j.results.map(x=>Object.assign({},x,{level:x.label||''}));if(j.phase=='reading')renderLite(j)}
+ if(j.phase=='done'){clearInterval(poll);$('scanBtn').disabled=false;R=j.results.map(x=>Object.assign({},x,{level:x.label||''}));$('resSec').style.display='';$('expSec').style.display='';render()}
+ if(j.phase=='exported'){clearInterval(poll);$('scanBtn').disabled=false;$('expmsg').innerHTML='Done: '+Object.entries(j.counts).map(([k,v])=>k+' ('+v+')').join(', ')+'<br>Created: '+j.made.map(esc).join('<br>');api('/api/open',{path:$('outdir').value})}
+ if(j.phase=='error'){clearInterval(poll);$('scanBtn').disabled=false;alert(j.error)}}
+function renderLite(j){}
+const S=()=>encodeURIComponent(JSON.stringify(read()));
+function shown(){return R.filter(r=>!$('onlyCheck').checked||r.flag!='ok'||!r.level)}
+function render(){const c={};R.forEach(r=>{const k=r.level||'—';c[k]=(c[k]||0)+1});
+ const chk=R.filter(r=>r.flag!='ok').length;$('summary').innerHTML=`<b>${R.length}</b> photos · <b>${Object.keys(c).filter(k=>k!='—').length}</b> levels · <span class="pill ${chk?'low':'ok'}">${chk} to check</span> · ${c['—']||0} without level`;
+ $('cards').innerHTML=shown().map(r=>`<div class="card ${r.level?r.flag:'none'} ${sel.has(r.idx)?'sel':''}"><img loading=lazy src="/api/crop?i=${r.idx}&s=${S()}&t=${T}" onclick="zoom(${r.idx})"><div class=b><div class=n title="${esc(r.name)}">${esc(r.name)}</div>
+ <div class=row style="margin:4px 0"><input value="${esc(r.level)}" placeholder="level" onchange="R[${r.idx}].level=this.value.trim().toUpperCase();render()"><input type=checkbox ${sel.has(r.idx)?'checked':''} onchange="tg(${r.idx},this.checked)"><button class=sec style="padding:3px 8px" onclick="test(${r.idx})">Test</button></div>
+ <div class=mut>${r.label?'read: '+r.label+' · '+Math.round(r.conf*100)+'%':'nothing read'}</div></div></div>`).join('')}
+function tg(i,v){v?sel.add(i):sel.delete(i);render()}
+function selAll(v){shown().forEach(r=>v?sel.add(r.idx):sel.delete(r.idx));if(!v)sel.clear();render()}
+function bulkSet(){const v=$('bulk').value.trim().toUpperCase();sel.forEach(i=>R[i].level=v);sel.clear();render()}
+function zoom(i){$('mimg').src='/api/photo?i='+i+'&t='+T;$('modal').style.display='flex'}
+async function test(i){$('testout').textContent='Reading…';const r=await api('/api/test',{i:i,settings:read()});if(r.error)return $('testout').textContent=r.error;
+ $('testout').innerHTML=`<b>${esc(R[i].name)}</b><br>Text seen: <code>${esc(r.raw||'(nothing)')}</code><br>Level: <b>${r.label||'not found'}</b> ${r.label?Math.round(r.conf*100)+'%':''}`;
+ if(r.label){R[i].level=r.label;R[i].label=r.label;R[i].conf=r.conf;R[i].flag=r.conf>=read().min_conf?'ok':'low';render()}}
+async function doExport(){const o=$('outdir').value.trim();if(!o)return alert('Choose an output folder.');if(!R.length)return;
+ $('expmsg').textContent='';await api('/api/export',{items:R.map(r=>({idx:r.idx,level:r.level})),outdir:o,settings:read()});start()}
+init();setInterval(()=>api('/api/ping',{}),5000);api('/api/ping',{});
+addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye?t='+T,'{}'));
+</script></body></html>
