@@ -6,14 +6,16 @@ IMG_EXT = ('.jpg', '.jpeg', '.png', '.bmp', '.webp', '.tif', '.tiff')
 
 DEFAULTS = {
     # where the watermark is, as % of the image (x0,y0,x1,y1)
-    "crop": [45, 0, 100, 24],
+    "crop": [20, 0, 100, 24],
     # second, bigger area tried when the first finds nothing
-    "fallback_crop": [30, 0, 100, 40],
+    "fallback_crop": [10, 0, 100, 40],
     "use_fallback": True,
     "upscale": 2.0,
     # rules: regex (case-insensitive). Named groups: p = letter prefix, n = number.
     # "label" = fixed text used when the rule has no p/n groups; "prefix" used when no p group.
     "rules": [
+        # Location + level, e.g. "204 - L02" or "Passenger lift lobby - L02" -> folder "204 - L02". Group loc = location text.
+        {"name": "Location - L##", "regex": r"(?P<loc>[A-Za-z0-9][A-Za-z0-9 /&.]*?)\s*-\s*(?P<p>[LPB])\s?(?P<n>[0-9OoIli|]{1,2})(?![0-9])", "prefix": "", "label": ""},
         {"name": "L##/P##/B##", "regex": r"(?<![0-9:])(?P<p>[LPB])\s?[-.]?\s?(?P<n>[0-9OoIli|]{1,2})(?![0-9:])", "prefix": "", "label": ""},
         {"name": "level.## / level ##", "regex": r"level\W{0,3}(?P<n>[0-9OoIli|]{1,2})", "prefix": "L", "label": ""},
         {"name": "Ground floor GL", "regex": r"(?<![A-Za-z])GL(?![A-Za-z])", "prefix": "", "label": "GL"},
@@ -130,11 +132,13 @@ def parse_label(lines, s):
             for m in rx.finditer(text):
                 gd = m.groupdict()
                 n = gd.get('n')
+                loc = re.sub(r'\s+', ' ', gd.get('loc') or '').strip(' -')
                 if n is not None:
                     num = int(n.translate(_DIG)) if n.translate(_DIG).isdigit() else None
                     if num is None or (len(n) < 2 and not n.isdigit()) or not any(ch.isdigit() for ch in n.translate(_DIG)) or not (s['min_level'] <= num <= s['max_level']): continue
                     p = (gd.get('p') or r.get('prefix') or '').upper()
                     label = f"{p}{num:02d}"
+                    if loc: label = f"{loc} - {label}"
                 else:
                     label = r.get('label') or m.group(0).upper()
                 cands.append((label, conf, text))
