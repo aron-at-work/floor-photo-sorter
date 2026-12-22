@@ -10,7 +10,8 @@ from PIL import Image, ImageOps
 
 BASE = os.path.dirname(os.path.abspath(sys.executable)) if FROZEN else os.path.abspath(os.path.join(HERE, '..'))
 PRESETS = os.path.join(BASE, 'presets'); os.makedirs(PRESETS, exist_ok=True)
-WORK = os.path.join(BASE, 'work')
+WORK_ROOT = os.path.join(tempfile.gettempdir(), 'FloorPhotoSorter_work')   # local temp, not OneDrive-synced
+WORK = {'dir': None}
 TOKEN = secrets.token_urlsafe(16)
 if sys.stdout is None or sys.stderr is None:   # started with pythonw (no console): log to a file
     _lf = open(os.path.join(BASE, 'log.txt'), 'a', buffering=1, encoding='utf-8')
@@ -38,8 +39,11 @@ def win_dialog(kind):
 def do_scan(sources, s):
     try:
         with LOCK: JOB.update(phase='extracting', i=0, n=0, log=[], results=[], error=None, made=None)
-        shutil.rmtree(WORK, ignore_errors=True); os.makedirs(WORK)
-        imgs = engine.collect_images(sources, WORK, log)
+        old = WORK['dir']
+        if old: shutil.rmtree(old, ignore_errors=True)
+        os.makedirs(WORK_ROOT, exist_ok=True)
+        WORK['dir'] = tempfile.mkdtemp(dir=WORK_ROOT)   # fresh unique folder every scan, no clash with leftovers
+        imgs = engine.collect_images(sources, WORK['dir'], log)
         with LOCK: JOB.update(phase='reading', n=len(imgs))
         res = []
         for i, p in enumerate(imgs):
@@ -185,6 +189,7 @@ def selftest():
     open(os.path.join(BASE, 'selftest.txt'), 'w').write('\n'.join(out))
 
 def main():
+    shutil.rmtree(WORK_ROOT, ignore_errors=True)   # leftovers from a previous run
     if '--selftest' in sys.argv: return selftest()
     srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
     url = 'http://127.0.0.1:%d/?t=%s' % (srv.server_address[1], TOKEN)
@@ -193,6 +198,6 @@ def main():
     if '--no-browser' not in sys.argv: open_window(url)
     try: srv.serve_forever()
     except KeyboardInterrupt: pass
-    shutil.rmtree(WORK, ignore_errors=True)
+    shutil.rmtree(WORK_ROOT, ignore_errors=True)
 
 if __name__ == '__main__': main()
